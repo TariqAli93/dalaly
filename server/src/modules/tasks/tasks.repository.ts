@@ -14,6 +14,7 @@ import {
 import { DomainError } from "../../shared/errors.js";
 import { pageOffset } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { assertTaskLinks } from "./tasks.links.js";
 import {
@@ -91,7 +92,11 @@ function union(sources: TaskSource[], where: SQL) {
 
 const PRIORITY_RANK = sql`CASE x.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END`;
 
-function conditions(query: TaskPageQuery, userId: number): SQL {
+function conditions(
+  query: TaskPageQuery,
+  userId: number,
+  privacy: RequestPrivacy,
+): SQL {
   const where: SQL[] = [sql`true`];
   if (query.status === "overdue")
     where.push(sql`t.status = 'open' AND t.scheduled_at < now()`);
@@ -114,7 +119,9 @@ function conditions(query: TaskPageQuery, userId: number): SQL {
   else if (query.due === "none") where.push(sql`t.scheduled_at IS NULL`);
   if (query.person_id) where.push(sql`t.person_id = ${query.person_id}`);
   if (query.type) where.push(sql`t.type = ${query.type}`);
-  if (query.q) {
+  // The text search reads only the notes and outcome, one hideable field.
+  if (query.q && privacy.isHidden("tasks.notes")) where.push(sql`false`);
+  else if (query.q) {
     const pattern = containsPattern(query.q);
     where.push(sql`(t.notes ILIKE ${pattern} OR t.outcome ILIKE ${pattern})`);
   }
@@ -196,12 +203,16 @@ function taskQuery(
 }
 
 /** One page of the tasks the user may read, with the matching total. */
-export async function listTasksPage(query: TaskPageQuery, user: AuthUser) {
+export async function listTasksPage(
+  query: TaskPageQuery,
+  user: AuthUser,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   const sources = readableSources(user).filter(
     (source) => !query.source || source === query.source,
   );
   const rows = sources.length
-    ? await taskQuery(sources, conditions(query, user.id), {
+    ? await taskQuery(sources, conditions(query, user.id, privacy), {
         order: orderBy(query),
         limit: query.page_size,
         offset: pageOffset(query.page, query.page_size),

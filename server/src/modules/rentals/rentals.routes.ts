@@ -24,7 +24,8 @@ export const rentalsRoutes: FastifyPluginAsync = async (app) => {
   app.get(
     "/",
     { preHandler: requirePermission("rentals.read") },
-    async (request) => listRentals(rentalFiltersSchema.parse(request.query)),
+    async (request) =>
+      listRentals(rentalFiltersSchema.parse(request.query), request.privacy),
   );
   // صفحة واحدة مع العدد الكلي، لجدول الإيجارات، ولكل صف صورته الرئيسية.
   app.get(
@@ -34,6 +35,7 @@ export const rentalsRoutes: FastifyPluginAsync = async (app) => {
       const page = await listRentalsPage(
         rentalPageQuerySchema.parse(request.query),
         request.user?.id,
+        request.privacy,
       );
       return {
         ...page,

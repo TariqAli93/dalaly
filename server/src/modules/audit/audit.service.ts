@@ -15,7 +15,17 @@ export type AuditAction =
   // The ledger: an entry posted, a month closed or reopened.
   | "posted"
   | "closed"
-  | "reopened";
+  | "reopened"
+  // Privacy: re-authentication, unlocks and locks, policy changes, exports
+  // made while protected values showed (entity_type "privacy", the user's id).
+  | "privacy_reauth_succeeded"
+  | "privacy_reauth_failed"
+  | "privacy_unlocked"
+  | "privacy_locked"
+  | "privacy_auto_locked"
+  | "privacy_settings_changed"
+  | "privacy_settings_reset"
+  | "privacy_export";
 
 type RecordAuditInput = {
   entityType: string;

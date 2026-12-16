@@ -7,12 +7,24 @@ import { CURRENCY_LABELS, type Currency } from "./model.js";
 
 const GROUPED = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
+/**
+ * What an amount hidden by the office's privacy settings prints as. The API
+ * sends the mask in place of the number, so arithmetic on it gives NaN; an
+ * amount that is not a number is printed as the mask, never as "NaN" or 0.
+ */
+export const MASKED_AMOUNT = "******";
+
 export function formatAmount(value: number) {
-  return GROUPED.format(value);
+  return Number.isFinite(Number(value))
+    ? GROUPED.format(Number(value))
+    : MASKED_AMOUNT;
 }
 
 export function formatMoney(value: number, currency: Currency) {
-  return `${GROUPED.format(value)} ${CURRENCY_LABELS[currency]}`;
+  const amount = formatAmount(value);
+  return amount === MASKED_AMOUNT
+    ? MASKED_AMOUNT
+    : `${amount} ${CURRENCY_LABELS[currency]}`;
 }
 
 /** YYYY-MM-DD → 2026/10/26; anything else → null. */
@@ -236,6 +248,7 @@ const MINOR_UNITS: Record<Currency, [string, string, string]> = {
  * only when not zero.
  */
 export function decimalAmountInWords(amount: string, currency: Currency) {
+  if (!/^\s*-?[\d,]+(?:\.\d+)?\s*$/.test(amount)) return MASKED_AMOUNT;
   const [whole = "0", fraction = ""] = amount.trim().split(".");
   const digits = whole.replace(/\D/g, "").replace(/^0+(?=\d)/, "") || "0";
   const groups: string[] = [];
@@ -253,6 +266,7 @@ export function decimalAmountInWords(amount: string, currency: Currency) {
 
 /** "فقط مئة وخمسون مليون دينار عراقي لا غير". */
 export function amountInWords(value: number, currency: Currency) {
+  if (!Number.isFinite(Number(value))) return MASKED_AMOUNT;
   return `فقط ${numberToArabicWords(value)} ${CURRENCY_LABELS[currency]} لا غير`;
 }
 

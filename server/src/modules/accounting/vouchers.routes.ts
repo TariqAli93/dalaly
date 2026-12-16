@@ -26,7 +26,10 @@ export const vouchersRoutes: FastifyPluginAsync = async (app) => {
     "/paged",
     { preHandler: requirePermission("vouchers.read") },
     async (request) =>
-      listVouchersPage(voucherPageQuerySchema.parse(request.query)),
+      listVouchersPage(
+        voucherPageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
 
   app.get(

@@ -1,3 +1,5 @@
+import { MASK, isMasked } from "./privacy";
+
 // منسّقات Intl تُنشأ مرة واحدة: إنشاء منسّق لكل خلية يكلّف أضعاف التنسيق
 // نفسه (docs/OPERATIONS_DASHBOARD.md، "Formatters").
 // بلا ثوانٍ: موعد متابعة أو تاريخ إضافة يُقرأ إلى الدقيقة، والثواني ضجيج في
@@ -54,6 +56,8 @@ export function toNumber(value: unknown) {
 }
 
 export function formatMoney(value: unknown) {
+  // قيمة مخفية بإعدادات الخصوصية تُعرض كما هي، لا صفراً.
+  if (isMasked(value)) return MASK;
   // en-US: أرقام لاتينية (latn) مع فواصل آلاف ASCII مثل 112,345,123.
   return MONEY.format(toNumber(value));
 }
@@ -68,6 +72,7 @@ export function formatAmount(
   currency: "IQD" | "USD" = "IQD",
 ) {
   if (value === null || value === undefined || value === "") return "—";
+  if (isMasked(value)) return MASK;
   const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value).trim());
   if (!match) return String(value);
   const whole = match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -79,6 +84,7 @@ export function formatAmount(
 
 /** تنسيق عدد عام مع فواصل آلاف لاتينية، مع الحفاظ على الكسور إن وُجدت. */
 export function formatNumber(value: unknown, maximumFractionDigits = 2) {
+  if (isMasked(value)) return MASK;
   let formatter = NUMBERS.get(maximumFractionDigits);
   if (!formatter) {
     formatter = new Intl.NumberFormat("en-US", { maximumFractionDigits });
@@ -133,6 +139,7 @@ export function pluralizeDays(count: unknown): string {
  * يُستخدم في كل أماكن عرض العروض والتصدير لتجنّب تكرار المنطق.
  */
 export function formatPlot(plotNumber: unknown, plotLetter?: unknown): string {
+  if (isMasked(plotNumber) || isMasked(plotLetter)) return MASK;
   const number =
     plotNumber === null || plotNumber === undefined
       ? ""

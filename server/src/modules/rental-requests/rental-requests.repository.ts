@@ -15,6 +15,8 @@ import {
   type SortOrder,
 } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import type {
   RentalRequestFilters,
   RentalRequestPageQuery,
@@ -94,7 +96,10 @@ async function generateCode(tx: Transaction) {
 }
 
 /** شروط الفلاتر والبحث المشتركة بين القائمة الكاملة والقائمة المقسّمة. */
-function rentalRequestConditions(filters: RentalRequestFilters) {
+function rentalRequestConditions(
+  filters: RentalRequestFilters,
+  privacy: RequestPrivacy,
+) {
   const where: SQL[] = [];
   if (filters.person_id)
     where.push(eq(rentalRequests.personId, filters.person_id));
@@ -112,16 +117,21 @@ function rentalRequestConditions(filters: RentalRequestFilters) {
     const pattern = containsPattern(filters.q);
     where.push(
       or(
-        ilike(rentalRequests.code, pattern),
-        ilike(rentalRequests.otherRequirements, pattern),
-        ilike(rentalRequests.notes, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(rentalRequests.code, pattern)],
+          ["requests.notes", ilike(rentalRequests.otherRequirements, pattern)],
+          ["requests.notes", ilike(rentalRequests.notes, pattern)],
+        ]),
       )!,
     );
   }
   return and(...where);
 }
 
-export async function listRentalRequests(filters: RentalRequestFilters) {
+export async function listRentalRequests(
+  filters: RentalRequestFilters,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   const rows = await db
     .select({
       request: rentalRequests,
@@ -130,7 +140,7 @@ export async function listRentalRequests(filters: RentalRequestFilters) {
     })
     .from(rentalRequests)
     .innerJoin(people, eq(rentalRequests.personId, people.id))
-    .where(rentalRequestConditions(filters))
+    .where(rentalRequestConditions(filters, privacy))
     .orderBy(desc(rentalRequests.updatedAt), desc(rentalRequests.id));
   return rows.map((row) => apiRow(row.request, row.personName, row.personCode));
 }
@@ -164,8 +174,11 @@ function rentalRequestOrder(
   ];
 }
 
-export async function listRentalRequestsPage(query: RentalRequestPageQuery) {
-  const condition = rentalRequestConditions(query);
+export async function listRentalRequestsPage(
+  query: RentalRequestPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const condition = rentalRequestConditions(query, privacy);
   const rows = await db
     .select({
       request: rentalRequests,

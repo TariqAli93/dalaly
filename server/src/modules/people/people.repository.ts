@@ -27,6 +27,8 @@ import {
 } from "../../infrastructure/database/record-codes.js";
 import { listEntityAudit, recordAudit } from "../audit/audit.service.js";
 import { assertTaskLinks } from "../tasks/tasks.links.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 
 const ENTITY = "person";
 
@@ -84,7 +86,11 @@ async function generateCode(tx: Transaction) {
 }
 
 /** شروط الفلاتر والبحث المشتركة بين القائمة الكاملة والقائمة المقسّمة. */
-function personConditions(filters: PersonFilters, userId?: number) {
+function personConditions(
+  filters: PersonFilters,
+  userId: number | undefined,
+  privacy: RequestPrivacy,
+) {
   const where: SQL[] = [];
   if (filters.role)
     where.push(sql`${people.roles} @> ARRAY[${filters.role}]::text[]`);
@@ -103,20 +109,26 @@ function personConditions(filters: PersonFilters, userId?: number) {
     const pattern = containsPattern(q);
     where.push(
       or(
-        ilike(people.code, pattern),
-        ilike(people.fullName, pattern),
-        ilike(people.phonePrimary, pattern),
-        ilike(people.email, pattern),
-        ilike(people.nationalId, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(people.code, pattern)],
+          ["people.full_name", ilike(people.fullName, pattern)],
+          ["people.phones", ilike(people.phonePrimary, pattern)],
+          ["people.email", ilike(people.email, pattern)],
+          ["people.identity", ilike(people.nationalId, pattern)],
+        ]),
       )!,
     );
   }
   return and(...where);
 }
 
-export async function listPeople(filters: PersonFilters, userId?: number) {
+export async function listPeople(
+  filters: PersonFilters,
+  userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   const rows = await selectPeople()
-    .where(personConditions(filters, userId))
+    .where(personConditions(filters, userId, privacy))
     .orderBy(desc(people.updatedAt), desc(people.id));
   return rows.map((row) => personApi(row.person, row.assignedUserName));
 }
@@ -148,8 +160,12 @@ function personOrder(sortKey: PersonSortKey, order: SortOrder): SQL[] {
   ];
 }
 
-export async function listPeoplePage(query: PersonPageQuery, userId?: number) {
-  const condition = personConditions(query, userId);
+export async function listPeoplePage(
+  query: PersonPageQuery,
+  userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const condition = personConditions(query, userId, privacy);
   const rows = await db
     .select({
       person: people,

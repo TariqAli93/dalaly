@@ -20,6 +20,8 @@ import {
 } from "../../infrastructure/database/schema.js";
 import { pageOffset } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import type { TransferPageQuery } from "./cash.schema.js";
 
 const fromAccount = alias(accounts, "from_account");
@@ -65,7 +67,10 @@ function selectTransfers() {
     .leftJoin(voider, eq(cashTransfers.voidedBy, voider.id));
 }
 
-function conditions(query: TransferPageQuery): SQL | undefined {
+function conditions(
+  query: TransferPageQuery,
+  privacy: RequestPrivacy,
+): SQL | undefined {
   const where: SQL[] = [];
   if (query.currency) where.push(eq(cashTransfers.currency, query.currency));
   if (query.status) where.push(eq(cashTransfers.status, query.status));
@@ -82,9 +87,14 @@ function conditions(query: TransferPageQuery): SQL | undefined {
     const pattern = containsPattern(query.q);
     where.push(
       or(
-        ilike(cashTransfers.code, pattern),
-        ilike(cashTransfers.description, pattern),
-        ilike(cashTransfers.reference, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(cashTransfers.code, pattern)],
+          [
+            "accounting.descriptions",
+            ilike(cashTransfers.description, pattern),
+          ],
+          ["accounting.descriptions", ilike(cashTransfers.reference, pattern)],
+        ]),
       )!,
     );
   }
@@ -98,8 +108,11 @@ const SORT_COLUMNS = {
   created_at: cashTransfers.createdAt,
 } as const;
 
-export async function listTransfersPage(query: TransferPageQuery) {
-  const where = conditions(query);
+export async function listTransfersPage(
+  query: TransferPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = conditions(query, privacy);
   const order = query.sort_order === "asc" ? asc : desc;
   const items = await selectTransfers()
     .where(where)

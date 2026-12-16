@@ -25,6 +25,8 @@ import { DomainError } from "../../shared/errors.js";
 import { fromMinor, toMinor, type Currency } from "../../shared/money.js";
 import { pageOffset } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import { recordAudit, type AuditAction } from "../audit/audit.service.js";
 import { normalSide, type AccountType } from "./accounting.rules.js";
 import {
@@ -81,7 +83,10 @@ function selectEntries() {
     .leftJoin(creator, eq(journalEntries.createdBy, creator.id));
 }
 
-function conditions(query: JournalPageQuery): SQL | undefined {
+function conditions(
+  query: JournalPageQuery,
+  privacy: RequestPrivacy,
+): SQL | undefined {
   const where: SQL[] = [];
   if (query.currency) where.push(eq(journalEntries.currency, query.currency));
   if (query.status) where.push(eq(journalEntries.status, query.status));
@@ -97,8 +102,13 @@ function conditions(query: JournalPageQuery): SQL | undefined {
     const pattern = containsPattern(query.q);
     where.push(
       or(
-        ilike(journalEntries.code, pattern),
-        ilike(journalEntries.description, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(journalEntries.code, pattern)],
+          [
+            "accounting.descriptions",
+            ilike(journalEntries.description, pattern),
+          ],
+        ]),
       )!,
     );
   }
@@ -111,8 +121,11 @@ const SORT_COLUMNS = {
   created_at: journalEntries.createdAt,
 } as const;
 
-export async function listJournalPage(query: JournalPageQuery) {
-  const where = conditions(query);
+export async function listJournalPage(
+  query: JournalPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = conditions(query, privacy);
   const order = query.sort_order === "asc" ? asc : desc;
   const items = await selectEntries()
     .where(where)

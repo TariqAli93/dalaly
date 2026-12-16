@@ -9,6 +9,7 @@ import { useProperties } from "../composables/useProperties";
 import { useSnackbar } from "../composables/useSnackbar";
 import * as requests from "../services/requests.service";
 import { toNumber } from "../utils/format";
+import { isMasked } from "../utils/privacy";
 import MatchingResultsDialog from "../components/requests/MatchingResultsDialog.vue";
 import DraftNotice from "../components/shared/DraftNotice.vue";
 import { useDirtyForm } from "../composables/useDirtyForm";
@@ -146,8 +147,9 @@ const computedTotal = computed(() => {
 
 function isPayloadValid() {
   if (!form.value.property_type || !form.value.legal_type) return false;
-  if (toNumber(form.value.area_value) <= 0 || !form.value.area_unit)
-    return false;
+  // A hidden value counts as filled: the API keeps the stored one.
+  const filled = (value: unknown) => isMasked(value) || toNumber(value) > 0;
+  if (!filled(form.value.area_value) || !form.value.area_unit) return false;
   if (
     !form.value.pricing_method ||
     !form.value.owner_name ||
@@ -156,8 +158,10 @@ function isPayloadValid() {
     return false;
   }
   if (form.value.pricing_method === DIRECT_PRICE) {
-    return toNumber(form.value.total_price) > 0;
+    return filled(form.value.total_price);
   }
+  if (isMasked(form.value.unit_price) || isMasked(form.value.area_value))
+    return filled(form.value.unit_price);
   return toNumber(form.value.unit_price) > 0 && computedTotal.value > 0;
 }
 

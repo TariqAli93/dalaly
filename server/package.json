@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "test": "tsx --test scripts/startup.test.ts scripts/setup-security.test.ts scripts/login-throttle.test.ts scripts/remote-access-lifecycle.test.ts scripts/postgres-errors.test.ts scripts/error-shape.test.ts scripts/json-file.test.ts scripts/location.test.ts scripts/renderer-utils.test.ts scripts/contract-document.test.ts scripts/money.test.ts scripts/deal-rules.test.ts scripts/accounting-rules.test.ts scripts/journal-rules.test.ts scripts/voucher-rules.test.ts scripts/commission-rules.test.ts scripts/cash-rules.test.ts scripts/lease-rules.test.ts scripts/report-rules.test.ts",
+    "test": "tsx --test scripts/startup.test.ts scripts/setup-security.test.ts scripts/login-throttle.test.ts scripts/remote-access-lifecycle.test.ts scripts/postgres-errors.test.ts scripts/error-shape.test.ts scripts/json-file.test.ts scripts/location.test.ts scripts/renderer-utils.test.ts scripts/contract-document.test.ts scripts/money.test.ts scripts/deal-rules.test.ts scripts/accounting-rules.test.ts scripts/journal-rules.test.ts scripts/voucher-rules.test.ts scripts/commission-rules.test.ts scripts/cash-rules.test.ts scripts/lease-rules.test.ts scripts/report-rules.test.ts scripts/privacy-mask.test.ts",
     "test:startup": "tsx --test scripts/startup.test.ts scripts/setup-security.test.ts",
     "test:startup:electron": "node scripts/startup-electron.mjs",
     "dev": "tsx watch src/index.ts",
@@ -66,7 +66,8 @@
     "test:timeouts": "tsx --test scripts/statement-timeout.test.ts",
     "test:search": "tsx --test scripts/search-text.test.ts",
     "test:contract": "tsx --test scripts/api-contract.test.ts",
-    "test:agreements": "tsx --test scripts/agreements.test.ts"
+    "test:agreements": "tsx --test scripts/agreements.test.ts",
+    "test:privacy": "tsx --test scripts/privacy.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.1.0",

@@ -7,7 +7,11 @@ import {runDatabaseMigrations} from '../src/infrastructure/database/run-migratio
 import {markMigrationsSucceeded} from '../src/infrastructure/database/health.js';
 import {createAdmin,login} from '../src/modules/auth/auth.service.js';
 import {buildServer} from '../src/server.js';
-export async function removalTestContext(label:string){
+import {invalidatePrivacyPolicy,PRIVACY_FIELDS_KEY} from '../src/modules/privacy/privacy.service.js';
+import {PRIVACY_FIELDS} from '../src/modules/privacy/privacy.registry.js';
+// Suites written before field privacy read real values, so the context hides
+// nothing unless it is asked for the shipped defaults ({privacy:'default'}).
+export async function removalTestContext(label:string,options:{privacy?:'off'|'default'}={}){
  if(!/^[a-z]+$/.test(label))throw new Error('Unsafe test label');
  const name=`dalaly_removal_test_${Date.now()}_${label}`;
  const admin=new pg.Pool(buildPoolConfig());
@@ -21,6 +25,8 @@ export async function removalTestContext(label:string){
  await runDatabaseMigrations(path.resolve('drizzle'));
  markMigrationsSucceeded(path.resolve('drizzle'));
  if(!(await pool.query('SELECT current_database() AS name')).rows[0].name.startsWith('dalaly_removal_test_'))throw new Error('Unsafe fixture target');
+ if((options.privacy??'off')==='off')await pool.query('INSERT INTO app_settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value',[PRIVACY_FIELDS_KEY,JSON.stringify(Object.fromEntries(PRIVACY_FIELDS.map(field=>[field.id,false])))]);
+ invalidatePrivacyPolicy();
  await createAdmin('removal_admin','1234');
  const adminId=Number((await pool.query("SELECT id FROM users WHERE username='removal_admin'")).rows[0].id);
  const people=(await pool.query("INSERT INTO people(code,full_name,national_id,address,phone_primary) VALUES('REMOVE-1','أحمد المالك','1111111111','بغداد الكرادة','07700000001'),('REMOVE-2','سارة الاختبار','2222222222','بغداد المنصور','07700000002') RETURNING *")).rows.map(row=>({...row,id:Number(row.id)}));

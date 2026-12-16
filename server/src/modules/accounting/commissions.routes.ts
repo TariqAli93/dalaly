@@ -23,7 +23,10 @@ export const commissionsRoutes: FastifyPluginAsync = async (app) => {
     "/paged",
     { preHandler: requirePermission("commissions.read") },
     async (request) =>
-      listCommissionsPage(commissionPageQuerySchema.parse(request.query)),
+      listCommissionsPage(
+        commissionPageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
 
   app.get(

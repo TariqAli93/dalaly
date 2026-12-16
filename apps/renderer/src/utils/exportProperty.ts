@@ -1,3 +1,4 @@
+import { usePrivacy } from "../composables/usePrivacy";
 import { statusLabel } from "../constants/domain";
 import { platform } from "../platform";
 import { downloadBlob } from "../platform/web";
@@ -96,10 +97,12 @@ export function downloadTextFile(filename: string, text: string) {
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
+  usePrivacy().reportExport("file", filename);
 }
 
 export async function copyText(text: string) {
   await navigator.clipboard.writeText(text);
+  usePrivacy().reportExport("clipboard");
 }
 
 function buildHtmlDocument(title: string, bodyText: string) {

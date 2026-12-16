@@ -66,7 +66,8 @@ function price(match: MatchResult) {
   const offer = offerOf(match);
   return priceText(
     props.kind,
-    Number(props.kind === "sale" ? offer.total_price : offer.rent_price),
+    // Kept as sent: a hidden price is the mask, not a number.
+    (props.kind === "sale" ? offer.total_price : offer.rent_price) ?? 0,
     offer.rent_period,
   );
 }

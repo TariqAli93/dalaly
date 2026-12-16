@@ -15,6 +15,8 @@ import {
   type SortOrder,
 } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import type {
   PurchaseRequestFilters,
   PurchaseRequestPageQuery,
@@ -78,7 +80,10 @@ async function generateCode(tx: Transaction) {
   return `PR-${String((last?.code ? Number(last.code.split("-")[1] ?? 0) : 0) + 1).padStart(4, "0")}`;
 }
 /** شروط الفلاتر والبحث المشتركة بين القائمة الكاملة والقائمة المقسّمة. */
-function purchaseRequestConditions(filters: PurchaseRequestFilters) {
+function purchaseRequestConditions(
+  filters: PurchaseRequestFilters,
+  privacy: RequestPrivacy,
+) {
   const where: SQL[] = [];
   if (filters.person_id)
     where.push(eq(purchaseRequests.personId, filters.person_id));
@@ -94,16 +99,24 @@ function purchaseRequestConditions(filters: PurchaseRequestFilters) {
     const pattern = containsPattern(filters.q);
     where.push(
       or(
-        ilike(purchaseRequests.code, pattern),
-        ilike(purchaseRequests.otherRequirements, pattern),
-        ilike(purchaseRequests.notes, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(purchaseRequests.code, pattern)],
+          [
+            "requests.notes",
+            ilike(purchaseRequests.otherRequirements, pattern),
+          ],
+          ["requests.notes", ilike(purchaseRequests.notes, pattern)],
+        ]),
       )!,
     );
   }
   return and(...where);
 }
 
-export async function listPurchaseRequests(filters: PurchaseRequestFilters) {
+export async function listPurchaseRequests(
+  filters: PurchaseRequestFilters,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   const rows = await db
     .select({
       request: purchaseRequests,
@@ -112,7 +125,7 @@ export async function listPurchaseRequests(filters: PurchaseRequestFilters) {
     })
     .from(purchaseRequests)
     .innerJoin(people, eq(purchaseRequests.personId, people.id))
-    .where(purchaseRequestConditions(filters))
+    .where(purchaseRequestConditions(filters, privacy))
     .orderBy(desc(purchaseRequests.updatedAt), desc(purchaseRequests.id));
   return rows.map((row) => apiRow(row.request, row.personName, row.personCode));
 }
@@ -150,8 +163,9 @@ function purchaseRequestOrder(
 
 export async function listPurchaseRequestsPage(
   query: PurchaseRequestPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
 ) {
-  const condition = purchaseRequestConditions(query);
+  const condition = purchaseRequestConditions(query, privacy);
   const rows = await db
     .select({
       request: purchaseRequests,

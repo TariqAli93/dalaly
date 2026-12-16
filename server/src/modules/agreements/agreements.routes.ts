@@ -2,6 +2,7 @@ import { type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { requirePermission } from "../auth/auth.hooks.js";
 import { onAgreementIssued } from "../deals/deals.service.js";
 import { UPLOAD_BODY_LIMIT } from "../../shared/constants/limits.js";
+import { recordProtectedExport } from "../privacy/privacy.service.js";
 import { DomainError } from "../../shared/errors.js";
 import { parseId } from "../../shared/utils/parse-id.js";
 import type {
@@ -149,7 +150,10 @@ export const agreementsRoutes: FastifyPluginAsync = async (app) => {
     "/paged",
     { preHandler: requirePermission("agreements.read") },
     async (request) =>
-      listAgreementsPage(agreementPageQuerySchema.parse(request.query)),
+      listAgreementsPage(
+        agreementPageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
   app.post(
     "/",
@@ -265,11 +269,20 @@ export const agreementsRoutes: FastifyPluginAsync = async (app) => {
   app.get(
     "/:id/docx",
     { preHandler: requirePermission("agreements.export") },
-    async (request) =>
-      agreementDocx(
-        agreementId(request),
+    async (request) => {
+      const id = agreementId(request);
+      const file = await agreementDocx(
+        id,
         docxQuerySchema.parse(request.query).revision,
-      ),
+        request.privacy,
+      );
+      if (request.privacy?.unlocked)
+        await recordProtectedExport(request.user!, {
+          kind: "docx",
+          target: `agreement:${id}`,
+        });
+      return file;
+    },
   );
   app.post(
     "/:id/exports",

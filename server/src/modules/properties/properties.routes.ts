@@ -26,7 +26,7 @@ export const propertiesRoutes: FastifyPluginAsync = async (app) => {
     { preHandler: requirePermission("properties.read") },
     async (request) => {
       const filters = propertyFiltersSchema.parse(request.query);
-      return listProperties(filters);
+      return listProperties(filters, request.privacy);
     },
   );
 
@@ -39,6 +39,7 @@ export const propertiesRoutes: FastifyPluginAsync = async (app) => {
       const page = await listPropertiesPage(
         propertyPageQuerySchema.parse(request.query),
         request.user?.id,
+        request.privacy,
       );
       return {
         ...page,

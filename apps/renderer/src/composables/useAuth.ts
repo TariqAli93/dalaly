@@ -6,6 +6,7 @@ import {
   setToken,
 } from "../services/api.service";
 import * as authService from "../services/auth.service";
+import { usePrivacy } from "./usePrivacy";
 import type {
   AuthUserRecord,
   LoginCredentials,
@@ -24,6 +25,7 @@ function hasToken() {
 }
 
 function clearAuthState() {
+  usePrivacy().clear();
   clearToken();
   currentUser.value = null;
   currentRoles.value = [];
@@ -36,6 +38,7 @@ async function loginWithCredentials(credentials: LoginCredentials) {
   currentUser.value = payload.user;
   currentRoles.value = payload.roles;
   currentPermissions.value = payload.permissions;
+  void usePrivacy().refresh();
 }
 
 async function loadCurrentUser() {
@@ -44,10 +47,12 @@ async function loadCurrentUser() {
   currentUser.value = me.user;
   currentRoles.value = me.roles;
   currentPermissions.value = me.permissions;
+  void usePrivacy().refresh();
   return me.user;
 }
 
 async function logout() {
+  // The API ends this session's unlock with the session.
   await authService.logout().catch(() => undefined);
   clearAuthState();
 }

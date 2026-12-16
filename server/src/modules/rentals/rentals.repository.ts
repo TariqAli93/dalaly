@@ -41,11 +41,33 @@ import {
   type Transaction,
 } from "../../infrastructure/database/record-codes.js";
 import { searchTextContains, searchTokens } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleSearchText } from "../privacy/privacy.search.js";
 
 const ENTITY = "rental";
 // عمود البحث (هجرة 0003، غير معرّف في schema.ts): الحقول النصية والإيجار
 // والمساحة بأحرف صغيرة، تفصلها مسافات.
 const SEARCH_TEXT = sql`${rentals}."search_text"`;
+
+/** search_text's columns (0003) and the privacy field of each. */
+const SEARCH_COLUMNS = [
+  [null, "code"],
+  ["listings.name", "name"],
+  ["listings.property_type", "property_type"],
+  ["listings.price", "rent_period"],
+  ["listings.area", "area_unit"],
+  ["listings.location", "governorate"],
+  ["listings.location", "district"],
+  ["listings.location", "neighborhood"],
+  ["listings.address", "address_details"],
+  ["listings.owner_name", "owner_name"],
+  ["listings.owner_phone", "owner_phone"],
+  ["listings.owner_notes", "owner_notes"],
+  ["listings.specs", "other_details"],
+  ["listings.notes", "notes"],
+  ["listings.price", "rent_price"],
+  ["listings.area", "area_value"],
+] as const;
 
 function parseAmenities(value?: string) {
   if (!value) return null;
@@ -60,7 +82,10 @@ function parseAmenities(value?: string) {
 }
 
 /** شروط الفلاتر والبحث المشتركة بين القائمة الكاملة والقائمة المقسّمة. */
-function rentalConditions(filters: Omit<RentalFilters, "limit" | "offset">) {
+function rentalConditions(
+  filters: Omit<RentalFilters, "limit" | "offset">,
+  privacy: RequestPrivacy,
+) {
   const where: SQL[] =
     filters.status || filters.include_archived === "true"
       ? []
@@ -99,13 +124,22 @@ function rentalConditions(filters: Omit<RentalFilters, "limit" | "offset">) {
     where.push(
       sql`${rentals.amenities} @> ${JSON.stringify(amenities)}::jsonb`,
     );
+  const searchText = visibleSearchText(
+    privacy,
+    SEARCH_TEXT,
+    "rentals",
+    SEARCH_COLUMNS,
+  );
   for (const token of searchTokens(filters.q))
-    where.push(searchTextContains(SEARCH_TEXT, token));
+    where.push(searchTextContains(searchText, token));
   return where;
 }
 
-export async function listRentals(filters: RentalFilters) {
-  const where = rentalConditions(filters);
+export async function listRentals(
+  filters: RentalFilters,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = rentalConditions(filters, privacy);
   let query = db
     .select()
     .from(rentals)
@@ -156,8 +190,12 @@ function rentalOrder(sortKey: RentalSortKey, order: SortOrder): SQL[] {
   ];
 }
 
-export async function listRentalsPage(query: RentalPageQuery, userId?: number) {
-  const where = rentalConditions(query);
+export async function listRentalsPage(
+  query: RentalPageQuery,
+  userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = rentalConditions(query, privacy);
   if (query.favorites_only === "true")
     where.push(
       userId === undefined
@@ -320,7 +358,10 @@ export async function deleteRental(id: number, userId?: number) {
       .select({ filePath: rentalImages.filePath })
       .from(rentalImages)
       .where(eq(rentalImages.rentalId, id));
-    const [row] = await tx.delete(rentals).where(eq(rentals.id, id)).returning();
+    const [row] = await tx
+      .delete(rentals)
+      .where(eq(rentals.id, id))
+      .returning();
     return row ? { row, images } : null;
   });
   if (!deleted) return null;

@@ -97,7 +97,10 @@ export const accountingRoutes: FastifyPluginAsync = async (app) => {
     "/journal/paged",
     { preHandler: requirePermission("accounting.read") },
     async (request) =>
-      listJournalPage(journalPageQuerySchema.parse(request.query)),
+      listJournalPage(
+        journalPageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
 
   app.get(

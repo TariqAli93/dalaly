@@ -32,14 +32,22 @@ export const dealsRoutes: FastifyPluginAsync = async (app) => {
     "/paged",
     { preHandler: requirePermission("deals.read") },
     async (request) =>
-      listDealsPage(dealPageQuerySchema.parse(request.query), request.user?.id),
+      listDealsPage(
+        dealPageQuerySchema.parse(request.query),
+        request.user?.id,
+        request.privacy,
+      ),
   );
 
   app.get(
     "/pipeline",
     { preHandler: requirePermission("deals.read") },
     async (request) =>
-      dealPipeline(dealFiltersSchema.parse(request.query), request.user?.id),
+      dealPipeline(
+        dealFiltersSchema.parse(request.query),
+        request.user?.id,
+        request.privacy,
+      ),
   );
 
   app.get(

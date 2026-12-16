@@ -31,6 +31,8 @@ import {
 import { calculateTotalPrice } from "../../shared/utils/pricing.js";
 import { toApiObject, toApiObjects } from "../../shared/utils/case.js";
 import { DuplicatePlotError } from "../../shared/errors.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleSearchText } from "../privacy/privacy.search.js";
 import { getLocationNames } from "../locations/locations.repository.js";
 import { deleteOwnerImageFiles } from "../images/images.service.js";
 import {
@@ -171,13 +173,54 @@ function isUniquePlotViolation(error: unknown): boolean {
 // الحقول النصية والأرقام (المساحة/الأسعار) بأحرف صغيرة، تفصلها مسافات.
 const SEARCH_TEXT = sql`${properties}."search_text"`;
 
+/** search_text's columns (0003) and the privacy field of each. */
+const SEARCH_COLUMNS = [
+  [null, "code"],
+  ["listings.name", "name"],
+  ["listings.property_type", "property_type"],
+  ["listings.property_type", "legal_type"],
+  ["listings.property_type", "pricing_method"],
+  ["listings.location", "governorate"],
+  ["listings.location", "governorate_text"],
+  ["listings.location", "city"],
+  ["listings.location", "district"],
+  ["listings.location", "district_text"],
+  ["listings.location", "neighborhood"],
+  ["listings.location", "neighborhood_text"],
+  ["listings.address", "address_details"],
+  ["listings.owner_name", "owner_name"],
+  ["listings.owner_phone", "owner_phone"],
+  ["listings.owner_notes", "owner_notes"],
+  ["listings.notes", "notes"],
+  ["listings.specs", "nazal"],
+  ["listings.address", "plot_number"],
+  ["listings.address", "plot_letter"],
+  ["listings.address", "subdistrict_number"],
+  ["listings.address", "subdistrict_name"],
+  ["listings.address", "mahalla"],
+  ["listings.address", "alley"],
+  ["listings.address", "house_number"],
+  ["listings.address", "nearest_landmark"],
+  ["listings.specs", "frontage"],
+  ["listings.specs", "street_width"],
+  ["listings.area", "area_value"],
+  ["listings.price", "unit_price"],
+  ["listings.price", "total_price"],
+] as const;
+
 /**
  * يبني شرط البحث لكلمة واحدة: يطابق أي حقل نصي، أو الأرقام (المساحة/الأسعار)،
  * أو الهاتف بعد إزالة الفواصل، أو حالة العقار بالعربية. كله على search_text
  * وفهرسه الثلاثي ما عدا الحالة.
  */
-function buildSearchClause(term: string): SQL {
-  const parts: SQL[] = [searchTextContains(SEARCH_TEXT, term)];
+function buildSearchClause(term: string, privacy: RequestPrivacy): SQL {
+  const searchText = visibleSearchText(
+    privacy,
+    SEARCH_TEXT,
+    "properties",
+    SEARCH_COLUMNS,
+  );
+  const parts: SQL[] = [searchTextContains(searchText, term)];
 
   // الهاتف: أرقام الكلمة وحدها ضمن أرقام الهاتف (يعمل مع المسافات/الفواصل).
   // تلك الأرقام أول ما في search_text حتى أول مسافة؛ وكلمة من أرقام فقط
@@ -185,7 +228,7 @@ function buildSearchClause(term: string): SQL {
   // ثلاثيات مفيدة (يبدأ بـ [0-9]*)، فيُقرن بـ LIKE على الأرقام نفسها، وهو
   // لازم منه فلا يغيّر النتيجة.
   const digits = term.replace(/\D/g, "");
-  if (digits && digits !== term) {
+  if (digits && digits !== term && !privacy.isHidden("listings.owner_phone")) {
     parts.push(
       and(
         searchTextContains(SEARCH_TEXT, digits),
@@ -195,10 +238,12 @@ function buildSearchClause(term: string): SQL {
   }
 
   // حالة العقار بالعربية (متاح/محجوز/...).
-  const matchedStatuses = STATUSES.filter((status) => {
-    const label = STATUS_LABELS[status] ?? "";
-    return label.includes(term) || term.includes(label);
-  });
+  const matchedStatuses = privacy.isHidden("listings.status")
+    ? []
+    : STATUSES.filter((status) => {
+        const label = STATUS_LABELS[status] ?? "";
+        return label.includes(term) || term.includes(label);
+      });
   if (matchedStatuses.length) {
     parts.push(inArray(properties.status, [...matchedStatuses]));
   }
@@ -226,6 +271,7 @@ function exactCodeFirst(term: string | undefined): SQL[] {
 /** شروط الفلاتر والبحث المشتركة بين القائمة الكاملة والقائمة المقسّمة. */
 function propertyConditions(
   filters: Omit<PropertyFilters, "limit" | "offset">,
+  privacy: RequestPrivacy,
 ): SQL[] {
   const where: SQL[] = [];
 
@@ -291,14 +337,17 @@ function propertyConditions(
   // بحث شامل: كل كلمة يجب أن تطابق حقلاً ما (AND بين الكلمات، OR عبر الحقول).
   // يقبل q أو search، عربي/إنجليزي، جزء من كلمة/رقم، غير حسّاس لحالة الأحرف.
   for (const token of searchTokens(filters.q ?? filters.search)) {
-    where.push(buildSearchClause(token));
+    where.push(buildSearchClause(token, privacy));
   }
 
   return where;
 }
 
-export async function listProperties(filters: PropertyFilters) {
-  const where = propertyConditions(filters);
+export async function listProperties(
+  filters: PropertyFilters,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = propertyConditions(filters, privacy);
   let query = db
     .select()
     .from(properties)
@@ -365,8 +414,9 @@ function propertyOrder(sortKey: PropertySortKey, order: SortOrder): SQL[] {
 export async function listPropertiesPage(
   query: PropertyPageQuery,
   userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
 ) {
-  const where = propertyConditions(query);
+  const where = propertyConditions(query, privacy);
   if (query.favorites_only === "true") {
     where.push(
       userId === undefined

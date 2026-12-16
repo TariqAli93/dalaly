@@ -7,6 +7,7 @@ import { withMigrationPool } from "./pool.js";
 import { bootstrapDefaultAdmin } from "../../modules/auth/auth.service.js";
 import { seedSystemRbac } from "../../modules/rbac/rbac.service.js";
 import { ensureDefaultChart } from "../../modules/accounting/default-chart.js";
+import { ensurePrivacyDefaults } from "../../modules/privacy/privacy.service.js";
 import { ensureDefaultExpenseCategories } from "../../modules/accounting/cash.service.js";
 import {
   ensureSetupMarker,
@@ -90,6 +91,7 @@ export async function applyMigrations(
       await seedSystemRbac(startupDb);
       await ensureDefaultChart(startupDb);
       await ensureDefaultExpenseCategories(startupDb);
+      await ensurePrivacyDefaults(startupDb);
       await ensureSetupMarker(startupPool);
     }
   });

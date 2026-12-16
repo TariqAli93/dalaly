@@ -36,6 +36,8 @@ import {
   totalRowsColumn,
 } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import {
   PARTY_ROLE_LABELS,
   TEMPLATES,
@@ -226,7 +228,7 @@ const SORT_COLUMNS: Record<AgreementSortKey, SQL | AnyPgColumn> = {
   contract_date: contractDate,
 };
 
-function listConditions(query: AgreementPageQuery) {
+function listConditions(query: AgreementPageQuery, privacy: RequestPrivacy) {
   const where: SQL[] = [];
   if (query.status) where.push(eq(agreements.status, query.status));
   if (query.template_key)
@@ -265,9 +267,12 @@ function listConditions(query: AgreementPageQuery) {
               and(
                 eq(agreementParties.agreementId, agreements.id),
                 or(
-                  ilike(people.fullName, pattern),
-                  ilike(people.phonePrimary, pattern),
-                  ilike(people.nationalId, pattern),
+                  ...visibleMatches(privacy, [
+                    ["people.full_name", ilike(people.fullName, pattern)],
+                    ["people.phones", ilike(people.phonePrimary, pattern)],
+                    ["people.identity", ilike(people.nationalId, pattern)],
+                  ]),
+                  sql`false`,
                 ),
               ),
             ),
@@ -278,8 +283,11 @@ function listConditions(query: AgreementPageQuery) {
   return where.length ? and(...where) : undefined;
 }
 
-export async function listAgreementsPage(query: AgreementPageQuery) {
-  const condition = listConditions(query);
+export async function listAgreementsPage(
+  query: AgreementPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const condition = listConditions(query, privacy);
   const order = [
     sortNullsLast(SORT_COLUMNS[query.sort_by], query.sort_order),
     query.sort_order === "asc" ? asc(agreements.id) : desc(agreements.id),

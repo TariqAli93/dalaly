@@ -1,3 +1,4 @@
+import type { Masked } from "./privacy.types";
 import type { PrimaryImage } from "./property.types";
 
 export type RentalPropertyType =
@@ -57,8 +58,9 @@ export type RentalImage = {
   created_at: string;
 };
 export type RentalRecord = {
-  latitude: number | null;
-  longitude: number | null;
+  /** "******" while the coordinates are hidden (listings.coordinates). */
+  latitude: number | Masked | null;
+  longitude: number | Masked | null;
   location_link: string | null;
   id: number;
   name: string | null;

@@ -361,6 +361,77 @@ Conventions:
   the runner logs migration notices. Without `pg_trgm` the search still
   works, by scanning.
 
+## Field privacy (`modules/privacy`)
+
+The office chooses which business fields are hidden («الخصوصية» in
+Settings). A hidden field reaches the renderer as `******` for every user,
+Super Admin included; only a Super Admin can show the values to their own
+session for a while, after typing their PIN again.
+
+- **Registry.** `privacy.registry.ts` lists every hideable field: a stable
+  id (`people.phones`, `listings.owner_name`, …), its module, an Arabic
+  label, whether it is hidden by default, and the response keys that carry
+  it (`rules`). A rule can be limited to routes (`routes`), to values below
+  certain keys (`under`, e.g. a contract's `parties` or `listing`, or the
+  dotted value keys `seller.full_name`), away from them (`notUnder`), or
+  cover every decimal amount on a route (`money`), optionally only in
+  records a predicate accepts (`when`: a commission voucher). Fields also
+  name the `sort_by` values and filter parameters that read them. Codes,
+  ids, dates, staff names and secrets are never fields. A new business
+  column needs its keys here.
+- **Policy.** `privacy.fields` (id → hidden) and `privacy.unlock_minutes`
+  (1–60, default 5) are `app_settings` rows, so they back up and restore
+  with the settings. `ensurePrivacyDefaults` writes the defaults at startup
+  on a database without them; a restore keeps the archive's settings as
+  they are (an older archive has none, so the defaults apply in memory) and
+  ends every unlock. A field added to the registry later takes its default. The policy is cached in the API
+  process. If it cannot be read, every field is hidden.
+- **Masking.** A global `preSerialization` hook (`privacy.hooks.ts`) masks
+  every JSON response of a locked request with `maskPayload`
+  (`privacy.mask.ts`, pure, unit tested): nested and related records,
+  audit rows (camelCase keys too) and contract value maps included. Null
+  and empty values stay empty; anything else becomes the fixed `******`.
+  The office's own details (`/api/office`, `company`/`office` subtrees) and
+  the users, roles, setup, backup and privacy routes are never masked.
+  Files built by the API mask before rendering: the contract Word file
+  (`agreementDocx`). Error bodies are not masked; the duplicate-plot 409
+  names the owner only when owner names show.
+- **Indirect paths.** A global `preHandler` drops a `sort_by` or filter
+  parameter that reads a hidden field. Text searches take the request's
+  `RequestPrivacy` and leave hidden columns out (`visibleMatches`;
+  properties and rentals rebuild their `search_text` from visible columns
+  with `visibleSearchText`, which cannot use the trigram index). The
+  customer duplicate check, the dashboard's matching search and the import
+  messages skip hidden phones, IDs and names.
+- **Saving forms.** Every listed update replaces the whole record, so a
+  `******` sent back would overwrite the value. The `preHandler` replaces
+  each mask in a POST/PUT/PATCH body with the stored value at the same path
+  for the records in `EDIT_TARGETS` (people, listings, requests, deals,
+  activities, follow-ups, documents, contract drafts, lease renewals), and
+  leaves it out anywhere else. A value typed over the mask is saved.
+- **Unlocking.** `POST /privacy/unlock` (Super Admin, PIN) grants the
+  session `unlock_minutes`. Grants live in the API's memory only, keyed by
+  session id: a restart ends them, as do logout, expiry, a policy change, a
+  settings restore, and the user losing the Super Admin role (checked on
+  every request). Wrong PINs share sign-in's throttle (`privacy:<user>`).
+  Changing or resetting the policy needs the PIN too.
+- **Audit.** `audit_logs` rows with `entity_type` `privacy` and the user's
+  id: re-authentication (succeeded/failed, with its purpose), unlock, lock
+  and automatic lock (with the reason), policy changes (the field ids that
+  changed) and exports made while unlocked (`POST /privacy/exports`, which
+  `platform/index.ts` calls after every PDF, print and saved file, and the
+  docx route itself). No PIN and no protected value is ever written.
+- **Renderer.** `usePrivacy` holds the status, counts down and polls while
+  unlocked. When values stop or start showing it empties the registered
+  caches (`onPrivacyReset`: paged lists, the dashboard), removes stored
+  drafts, and bumps `privacyEpoch`, on which `AppLayout` keys its
+  `<router-view>`, so the page re-mounts and loads again. `utils/privacy.ts`
+  has `MASK`/`isMasked`; the formatters, `NumberField`, `PhoneField`, the
+  map view and editor show a mask as it is and never compute with it.
+  Number fields that can be hidden are typed `number | Masked`.
+  `PrivacyControl` (command bar) reveals and locks; `PrivacySettings` is the
+  settings tab.
+
 ## Customers (`modules/people`)
 
 A customer has `roles` (buyer, seller, tenant, landlord, owner, investor,

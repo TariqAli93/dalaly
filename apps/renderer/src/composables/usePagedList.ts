@@ -9,6 +9,7 @@ import type {
   TableSortItem,
 } from "../types";
 import { useSnackbar } from "./useSnackbar";
+import { onPrivacyReset } from "./usePrivacy";
 
 type FetchPage<T, K extends string> = (
   page: PageQuery<K>,
@@ -43,6 +44,14 @@ export function createPagedList<T, K extends string>(
 
   let controller: AbortController | null = null;
   let loadedOptions = "";
+  // Rows fetched while protected values showed go when access ends; the
+  // re-mounted page loads them again, masked.
+  onPrivacyReset(() => {
+    controller?.abort();
+    items.value = [];
+    total.value = 0;
+    loadedOptions = "";
+  });
   const tableOptions = () =>
     JSON.stringify([page.value, pageSize.value, sortBy.value]);
 

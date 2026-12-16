@@ -35,3 +35,22 @@ export function clearLocalDraft(key: string) {
     // Nothing stored.
   }
 }
+
+/**
+ * Removes every stored draft (here and the forms' copies in sessionStorage,
+ * `dalaly.draft.*`): a draft made while protected values showed holds them,
+ * and must not outlive the access.
+ */
+export function clearStoredDrafts() {
+  for (const [storage, prefix] of [
+    [localStorage, PREFIX],
+    [sessionStorage, "dalaly.draft."],
+  ] as const) {
+    try {
+      for (const key of Object.keys(storage))
+        if (key.startsWith(prefix)) storage.removeItem(key);
+    } catch {
+      // Storage blocked: nothing was stored.
+    }
+  }
+}

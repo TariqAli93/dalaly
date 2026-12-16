@@ -33,7 +33,11 @@ const sourceSchema = z.enum(TASK_SOURCES);
  */
 export const tasksRoutes: FastifyPluginAsync = async (app) => {
   app.get("/paged", async (request) =>
-    listTasksPage(taskPageQuerySchema.parse(request.query), request.user!),
+    listTasksPage(
+      taskPageQuerySchema.parse(request.query),
+      request.user!,
+      request.privacy,
+    ),
   );
 
   app.get("/assignees", { preHandler: handlesTasks }, async () =>

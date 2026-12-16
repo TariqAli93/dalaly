@@ -4,6 +4,7 @@ import {
 } from "../constants/domain";
 import type { OperationsKind } from "../types";
 import { formatMoney, formatNumber } from "./format";
+import { MASK, isMasked } from "./privacy";
 
 /** نوع العقار للعرض: أنواع الإيجار رموز إنجليزية، وأنواع البيع عربية أصلاً. */
 export function propertyTypeText(kind: OperationsKind, value: string) {
@@ -16,7 +17,8 @@ export function locationText(
   return parts.filter((part) => part && part.trim()).join(" · ");
 }
 
-export function moneyText(value: number | null | undefined) {
+export function moneyText(value: number | string | null | undefined) {
+  if (isMasked(value)) return MASK;
   return value === null || value === undefined
     ? "—"
     : `${formatMoney(value)} د.ع`;
@@ -25,7 +27,7 @@ export function moneyText(value: number | null | undefined) {
 /** سعر العرض، والإيجار مع مدته. */
 export function priceText(
   kind: OperationsKind,
-  price: number,
+  price: number | string,
   rentPeriod?: string | null,
 ) {
   const money = moneyText(price);

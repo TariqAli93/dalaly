@@ -79,6 +79,7 @@ export const dashboardRoutes: FastifyPluginAsync = async (app) => {
     getOperationsMatching(
       operationsAccess(request),
       matchingQuerySchema.parse(request.query),
+      request.privacy,
     ),
   );
 };

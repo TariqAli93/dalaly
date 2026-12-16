@@ -1,3 +1,4 @@
+import type { Masked } from "./privacy.types";
 export type PropertyStatus =
   | "available"
   | "reserved"
@@ -35,8 +36,9 @@ export type PropertyStatus =
   | "custom";
 
 export type PropertyRecord = {
-  latitude: number | null;
-  longitude: number | null;
+  /** "******" while the coordinates are hidden (listings.coordinates). */
+  latitude: number | Masked | null;
+  longitude: number | Masked | null;
   location_link: string | null;
   id: number;
   name: string | null;

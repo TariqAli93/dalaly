@@ -8,11 +8,13 @@ import {
 } from "../../utils/mapLocation";
 import { useSnackbar } from "../../composables/useSnackbar";
 import { openMapLink } from "../../services/external-links.service";
+import { MASK, anyMasked } from "../../utils/privacy";
+import type { Masked } from "../../types";
 
 const props = withDefaults(
   defineProps<{
-    latitude?: number | null;
-    longitude?: number | null;
+    latitude?: number | Masked | null;
+    longitude?: number | Masked | null;
     locationLink?: string | null;
     address?: string;
     propertyName?: string;
@@ -23,11 +25,19 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ edit: [] }>();
 const { notifySuccess, notifyError } = useSnackbar();
-const point = computed(() => validCoordinates(props.latitude, props.longitude));
+/** The coordinates and map link are hidden by the privacy settings. */
+const hidden = computed(() =>
+  anyMasked(props.latitude, props.longitude, props.locationLink),
+);
+const point = computed(() =>
+  hidden.value ? null : validCoordinates(props.latitude, props.longitude),
+);
 const url = computed(() =>
-  point.value
-    ? buildMapLink(point.value)
-    : (mapLinkUrl(props.locationLink ?? "")?.href ?? ""),
+  hidden.value
+    ? ""
+    : point.value
+      ? buildMapLink(point.value)
+      : (mapLinkUrl(props.locationLink ?? "")?.href ?? ""),
 );
 async function open() {
   try {
@@ -63,7 +73,14 @@ async function copy() {
     </h2>
     <div>
       <v-sheet v-if="address" class="text-body-2 mb-3">{{ address }}</v-sheet>
-      <template v-if="point">
+      <v-sheet
+        v-if="hidden"
+        class="d-flex flex-column align-center ga-3 py-8 text-medium-emphasis"
+      >
+        <v-icon icon="mdi-eye-off-outline" size="40" />
+        <v-sheet>موقع العقار على الخريطة من البيانات المحمية.</v-sheet>
+      </v-sheet>
+      <template v-else-if="point">
         <PropertyLocationMap
           :latitude="latitude"
           :longitude="longitude"
@@ -105,7 +122,7 @@ async function copy() {
           >إضافة موقع العقار</v-btn
         >
         <v-btn
-          v-if="address"
+          v-if="address && !address.includes(MASK)"
           variant="text"
           prepend-icon="mdi-open-in-new"
           @click="searchAddress"

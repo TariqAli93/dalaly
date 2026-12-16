@@ -38,7 +38,10 @@ export const cashRoutes: FastifyPluginAsync = async (app) => {
     "/transfers/paged",
     { preHandler: requirePermission("cash.read") },
     async (request) =>
-      listTransfersPage(transferPageQuerySchema.parse(request.query)),
+      listTransfersPage(
+        transferPageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
 
   app.get(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import PropertyLocationMap from "./PropertyLocationMap.vue";
 import {
   buildMapLink,
@@ -10,6 +10,7 @@ import {
   type Coordinates,
 } from "../../utils/mapLocation";
 import { request, getErrorMessage } from "../../services/api.service";
+import { anyMasked } from "../../utils/privacy";
 
 const latitude = defineModel<number | string | null>("latitude", {
   required: true,
@@ -18,6 +19,11 @@ const longitude = defineModel<number | string | null>("longitude", {
   required: true,
 });
 const link = defineModel<string | null>("locationLink", { required: true });
+// Hidden coordinates are saved back as they are (the API keeps the stored
+// ones); the only change offered without revealing them is clearing them.
+const hidden = computed(() =>
+  anyMasked(latitude.value, longitude.value, link.value),
+);
 const showMap = ref(false);
 const resolving = ref(false);
 const warning = ref("");
@@ -105,7 +111,19 @@ onBeforeUnmount(cancelResolution);
 
 <template>
   <!-- داخل قسم «الموقع على الخريطة» في النموذج: لا بطاقة ولا عنوان ثانٍ. -->
-  <div class="location-editor">
+  <div v-if="hidden" class="location-editor">
+    <v-alert type="info" variant="tonal" density="compact" class="mb-3">
+      موقع العقار من البيانات المحمية، ويبقى كما هو عند الحفظ. لتعديله أظهر
+      البيانات المحمية أولاً.
+    </v-alert>
+    <v-btn
+      variant="text"
+      prepend-icon="mdi-map-marker-remove-outline"
+      @click="clear"
+      >مسح الموقع</v-btn
+    >
+  </div>
+  <div v-else class="location-editor">
     <v-row>
       <v-col cols="12" sm="6">
         <v-text-field

@@ -17,7 +17,7 @@ export const importRoutes: FastifyPluginAsync = async (app) => {
     },
     async (request) => {
       const payload = rowsSchema.parse(request.body);
-      return validateImport(payload.rows);
+      return validateImport(payload.rows, request.privacy);
     },
   );
 
@@ -29,7 +29,7 @@ export const importRoutes: FastifyPluginAsync = async (app) => {
     },
     async (request) => {
       const payload = rowsSchema.parse(request.body);
-      return commitImport(payload.rows, request.user?.id);
+      return commitImport(payload.rows, request.user?.id, request.privacy);
     },
   );
 };

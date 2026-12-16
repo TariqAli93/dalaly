@@ -2,7 +2,11 @@ import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { ZodError } from "zod";
 import { config } from "./infrastructure/config.js";
-import { DomainError, errorCodeForStatus } from "./shared/errors.js";
+import {
+  DomainError,
+  DuplicatePlotError,
+  errorCodeForStatus,
+} from "./shared/errors.js";
 import { DEFAULT_BODY_LIMIT } from "./shared/constants/limits.js";
 import { serializeError } from "./shared/utils/log-errors.js";
 import {
@@ -12,6 +16,8 @@ import {
 import { getSetupStatus } from "./infrastructure/database/health.js";
 import { waitForDatabasePreparation } from "./infrastructure/database/startup.js";
 import { registerAuthHook } from "./modules/auth/auth.hooks.js";
+import { registerPrivacyHooks } from "./modules/privacy/privacy.hooks.js";
+import { privacyRoutes } from "./modules/privacy/privacy.routes.js";
 import { accountingRoutes } from "./modules/accounting/accounting.routes.js";
 import { vouchersRoutes } from "./modules/accounting/vouchers.routes.js";
 import { commissionsRoutes } from "./modules/accounting/commissions.routes.js";
@@ -165,6 +171,18 @@ export async function buildServer(options: { logger?: boolean } = {}) {
       });
     }
 
+    // The plot is someone's listing: its owner is named only to a request
+    // that may see owner names.
+    if (
+      error instanceof DuplicatePlotError &&
+      request.privacy?.isHidden("listings.owner_name") !== false
+    )
+      return reply
+        .code(error.statusCode)
+        .send({
+          code: error.code,
+          message: new DuplicatePlotError(null).message,
+        });
     if (error instanceof DomainError)
       return reply
         .code(error.statusCode)
@@ -227,8 +245,10 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   });
 
   registerAuthHook(app);
+  registerPrivacyHooks(app);
   await app.register(setupRoutes, { prefix: "/api/setup" });
   await app.register(authRoutes, { prefix: "/api/auth" });
+  await app.register(privacyRoutes, { prefix: "/api/privacy" });
   await app.register(propertiesRoutes, { prefix: "/api/properties" });
   await app.register(rentalsRoutes, { prefix: "/api/rentals" });
   await app.register(rentalImagesRoutes, { prefix: "/api/rentals" });

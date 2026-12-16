@@ -22,6 +22,8 @@ import ScheduledBackupSettings from "../components/setup/ScheduledBackupSettings
 import * as companyService from "../services/company-settings.service";
 import { readFileAsDataUrl } from "../utils/files";
 import AppearanceSettings from "../components/settings/AppearanceSettings.vue";
+import PrivacySettings from "../components/settings/PrivacySettings.vue";
+import { usePrivacy } from "../composables/usePrivacy";
 
 /**
  * الإعدادات: لوح واحد بتبويبات، وكل تبويب أقسام مفصولة بخطوط رفيعة. حقول
@@ -37,6 +39,7 @@ const { notifySuccess, notifyError } = useSnackbar();
 const { openConfirm } = useConfirm();
 const { setRefreshHandler } = useRefresh();
 const { idleMinutes, setIdleMinutes } = useIdleLock();
+const { canManage: canManagePrivacy } = usePrivacy();
 
 const settingsTab = ref("appearance");
 const changePinOpen = ref(false);
@@ -208,6 +211,12 @@ onMounted(() => {
         >
         <v-tab value="security" prepend-icon="mdi-shield-lock-outline"
           >الأمان</v-tab
+        >
+        <v-tab
+          v-if="canManagePrivacy"
+          value="privacy"
+          prepend-icon="mdi-eye-lock-outline"
+          >الخصوصية</v-tab
         >
         <v-tab value="backups" prepend-icon="mdi-database-outline"
           >النسخ الاحتياطي</v-tab
@@ -387,6 +396,10 @@ onMounted(() => {
               >
             </template>
           </SettingsSection>
+        </v-window-item>
+
+        <v-window-item v-if="canManagePrivacy" value="privacy">
+          <PrivacySettings />
         </v-window-item>
 
         <v-window-item value="backups">

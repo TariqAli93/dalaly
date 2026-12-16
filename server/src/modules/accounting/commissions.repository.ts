@@ -12,6 +12,8 @@ import {
 } from "../../infrastructure/database/schema.js";
 import { pageOffset } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import type { CommissionPageQuery } from "./commissions.schema.js";
 
 const entry = alias(journalEntries, "entry");
@@ -68,7 +70,10 @@ function selectCommissions() {
     .leftJoin(creator, eq(commissions.createdBy, creator.id));
 }
 
-function conditions(query: CommissionPageQuery): SQL | undefined {
+function conditions(
+  query: CommissionPageQuery,
+  privacy: RequestPrivacy,
+): SQL | undefined {
   const where: SQL[] = [];
   if (query.deal_id) where.push(eq(commissions.dealId, query.deal_id));
   if (query.person_id)
@@ -98,9 +103,11 @@ function conditions(query: CommissionPageQuery): SQL | undefined {
     const pattern = containsPattern(query.q);
     where.push(
       or(
-        ilike(commissions.code, pattern),
-        ilike(deals.code, pattern),
-        ilike(people.fullName, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(commissions.code, pattern)],
+          [null, ilike(deals.code, pattern)],
+          ["people.full_name", ilike(people.fullName, pattern)],
+        ]),
       )!,
     );
   }
@@ -114,8 +121,11 @@ const SORT_COLUMNS = {
   created_at: commissions.createdAt,
 } as const;
 
-export async function listCommissionsPage(query: CommissionPageQuery) {
-  const where = conditions(query);
+export async function listCommissionsPage(
+  query: CommissionPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = conditions(query, privacy);
   const order = query.sort_order === "asc" ? asc : desc;
   const items = await selectCommissions()
     .where(where)

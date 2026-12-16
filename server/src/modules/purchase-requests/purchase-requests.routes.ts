@@ -18,7 +18,10 @@ export const purchaseRequestsRoutes: FastifyPluginAsync = async (app) => {
     "/",
     { preHandler: requirePermission("requests.read") },
     async (request) =>
-      listPurchaseRequests(purchaseRequestFiltersSchema.parse(request.query)),
+      listPurchaseRequests(
+        purchaseRequestFiltersSchema.parse(request.query),
+        request.privacy,
+      ),
   );
   // صفحة واحدة مع العدد الكلي لجدول الطلبات.
   app.get(
@@ -27,6 +30,7 @@ export const purchaseRequestsRoutes: FastifyPluginAsync = async (app) => {
     async (request) =>
       listPurchaseRequestsPage(
         purchaseRequestPageQuerySchema.parse(request.query),
+        request.privacy,
       ),
   );
   app.get(

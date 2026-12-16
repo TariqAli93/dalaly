@@ -24,6 +24,8 @@ import { decimalAmountInWords } from "../../shared/contract-document/index.js";
 import type { Currency } from "../../shared/money.js";
 import { pageOffset } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import type { VoucherPageQuery } from "./vouchers.schema.js";
 
 /**
@@ -100,7 +102,10 @@ function selectVouchers() {
     .from(vouchers);
 }
 
-function conditions(query: VoucherPageQuery): SQL | undefined {
+function conditions(
+  query: VoucherPageQuery,
+  privacy: RequestPrivacy,
+): SQL | undefined {
   const where: SQL[] = [];
   if (query.kind) where.push(eq(vouchers.kind, query.kind));
   if (query.currency) where.push(eq(vouchers.currency, query.currency));
@@ -128,10 +133,12 @@ function conditions(query: VoucherPageQuery): SQL | undefined {
     const pattern = containsPattern(query.q);
     where.push(
       or(
-        ilike(vouchers.code, pattern),
-        ilike(vouchers.partyName, pattern),
-        ilike(vouchers.description, pattern),
-        ilike(vouchers.reference, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(vouchers.code, pattern)],
+          ["people.full_name", ilike(vouchers.partyName, pattern)],
+          ["accounting.descriptions", ilike(vouchers.description, pattern)],
+          ["accounting.descriptions", ilike(vouchers.reference, pattern)],
+        ]),
       )!,
     );
   }
@@ -145,8 +152,11 @@ const SORT_COLUMNS = {
   created_at: vouchers.createdAt,
 } as const;
 
-export async function listVouchersPage(query: VoucherPageQuery) {
-  const where = conditions(query);
+export async function listVouchersPage(
+  query: VoucherPageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = conditions(query, privacy);
   const order = query.sort_order === "asc" ? asc : desc;
   const items = await selectVouchers()
     .where(where)

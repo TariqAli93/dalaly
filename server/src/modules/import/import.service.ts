@@ -8,6 +8,7 @@ import {
 import { people, properties } from "../../infrastructure/database/schema.js";
 import { MAX_IMPORT_ROWS } from "../../shared/constants/limits.js";
 import { DomainError, DuplicatePlotError } from "../../shared/errors.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
 import { postgresError } from "../../shared/utils/postgres-errors.js";
 import {
   getLocationNamesByIds,
@@ -60,6 +61,7 @@ type ValidationResult = {
 
 export async function validateImport(
   rows: RawRow[],
+  privacy: RequestPrivacy = NO_PRIVACY,
 ): Promise<ValidationResult> {
   assertRowLimit(rows);
   const phones = await existingPhones();
@@ -92,7 +94,9 @@ export async function validateImport(
       result.duplicate_count += 1;
       result.duplicates.push({
         row: rowNumber,
-        reason: `رقم هاتف مكرر: ${phone}`,
+        reason: privacy.isHidden("listings.owner_phone")
+          ? "رقم هاتف المالك مكرر."
+          : `رقم هاتف مكرر: ${phone}`,
       });
       return;
     }
@@ -109,7 +113,11 @@ export async function validateImport(
  * الصفوف غير الصالحة أو المكررة تُتجاهل كما في التحقق، ويُبلَّغ عن سببها.
  * المعاملة تحمل قفل رموز العروض، فتنتظر الإضافات الأخرى حتى تنتهي.
  */
-export async function commitImport(rows: RawRow[], userId?: number) {
+export async function commitImport(
+  rows: RawRow[],
+  userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   assertRowLimit(rows);
   const errors: Array<{ row: number; message: string }> = [];
   const parsed: Array<{ row: number; payload: PropertyPayload }> = [];
@@ -167,7 +175,9 @@ export async function commitImport(rows: RawRow[], userId?: number) {
         if (plotOwner !== undefined) {
           errors.push({
             row,
-            message: new DuplicatePlotError(plotOwner).message,
+            message: new DuplicatePlotError(
+              privacy.isHidden("listings.owner_name") ? null : plotOwner,
+            ).message,
           });
           continue;
         }

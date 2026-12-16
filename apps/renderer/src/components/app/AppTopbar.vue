@@ -9,6 +9,7 @@ import ThemeToggle from "./ThemeToggle.vue";
 import GlobalSearch from "./GlobalSearch.vue";
 import QuickAdd from "./QuickAdd.vue";
 import NotificationBell from "./NotificationBell.vue";
+import PrivacyControl from "../privacy/PrivacyControl.vue";
 
 // شريط الأوامر: عنوان الصفحة (h1) وسياقها وأوامرها على الحافة الأمامية، ثم
 // الأدوات العامة. الصفحة تكتب العنوان والسياق عبر AppPage， وترسل أوامرها
@@ -127,6 +128,7 @@ onBeforeUnmount(() => actionTitles?.disconnect());
 
     <QuickAdd />
     <GlobalSearch />
+    <PrivacyControl />
     <NotificationBell />
     <ThemeToggle />
     <v-btn

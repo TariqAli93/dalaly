@@ -19,14 +19,20 @@ export const rentalRequestsRoutes: FastifyPluginAsync = async (app) => {
     "/",
     { preHandler: requirePermission("requests.read") },
     async (request) =>
-      listRentalRequests(rentalRequestFiltersSchema.parse(request.query)),
+      listRentalRequests(
+        rentalRequestFiltersSchema.parse(request.query),
+        request.privacy,
+      ),
   );
   // صفحة واحدة مع العدد الكلي لجدول الطلبات.
   app.get(
     "/paged",
     { preHandler: requirePermission("requests.read") },
     async (request) =>
-      listRentalRequestsPage(rentalRequestPageQuerySchema.parse(request.query)),
+      listRentalRequestsPage(
+        rentalRequestPageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
   app.get(
     "/:id",

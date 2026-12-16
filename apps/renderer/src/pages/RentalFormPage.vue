@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isMasked } from "../utils/privacy";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppPage from "../components/app/AppPage.vue";
@@ -107,6 +108,10 @@ const changes = useDirtyForm(form, () => `rental:${editingId.value ?? "new"}`);
 const apiErrors = useApiFormErrors();
 useSaveShortcut(() => void save());
 
+function asNumber(value: unknown) {
+  return (isMasked(value) ? value : Number(value)) as number;
+}
+
 async function save() {
   // Enter في حقل يرسل النموذج حتى أثناء الحفظ؛ loading يمنع النقر وحده.
   if (saving.value) return;
@@ -118,8 +123,9 @@ async function save() {
   pendingRedirect.value = null;
   const payload = {
     ...form.value,
-    rent_price: Number(form.value.rent_price),
-    area_value: Number(form.value.area_value),
+    // A hidden price or area goes back as the mask; the API keeps the stored one.
+    rent_price: asNumber(form.value.rent_price),
+    area_value: asNumber(form.value.area_value),
     floors_count:
       form.value.floors_count === null ? null : Number(form.value.floors_count),
     rooms_count:

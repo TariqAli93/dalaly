@@ -5,6 +5,7 @@ import { useDisplay } from "vuetify";
 import AppSidebar from "../components/app/AppSidebar.vue";
 import AppTopbar from "../components/app/AppTopbar.vue";
 import { useRefresh } from "../composables/useRefresh";
+import { usePrivacy } from "../composables/usePrivacy";
 import { appearance } from "../composables/useAppearance";
 import { isDialogOpen } from "../utils/dialog";
 
@@ -12,6 +13,7 @@ import { isDialogOpen } from "../utils/dialog";
 // أثناء التنقّل (لا تُطوى القائمة الموسّعة عند كل صفحة). عنوان كل صفحة
 // وأوامرها في شريط الأوامر عبر AppPage، والمحتوى على الخلفية مباشرة.
 const { refresh, canRefresh } = useRefresh();
+const { privacyEpoch } = usePrivacy();
 const route = useRoute();
 const router = useRouter();
 const { mdAndUp } = useDisplay();
@@ -106,7 +108,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onShortcut));
         maxWidth: appearance.fluid ? 'none' : `${appearance.maxWidth}px`,
       }"
     >
-      <router-view />
+      <!-- Re-mounted when protected values stop or start showing, so a page
+           drops what it holds and loads again (usePrivacy). -->
+      <router-view :key="privacyEpoch" />
     </v-container>
   </v-main>
 </template>

@@ -39,6 +39,8 @@ import {
   type SortOrder,
 } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import {
   dealFundsHeld,
   dealLiveCommissions,
@@ -128,7 +130,11 @@ const OPEN = sql.raw(
   `(${OPEN_STAGES.map((stage) => `'${stage}'`).join(", ")})`,
 );
 
-function conditions(filters: DealFilters, userId?: number) {
+function conditions(
+  filters: DealFilters,
+  userId: number | undefined,
+  privacy: RequestPrivacy,
+) {
   const where: SQL[] = [];
   if (filters.deal_type) where.push(eq(deals.dealType, filters.deal_type));
   if (filters.stage) where.push(eq(deals.stage, filters.stage));
@@ -165,12 +171,26 @@ function conditions(filters: DealFilters, userId?: number) {
     const pattern = containsPattern(q);
     where.push(
       or(
-        ilike(deals.code, pattern),
-        ilike(deals.title, pattern),
-        sql`${lookupValue("people", "full_name", own("client_person_id"))} ILIKE ${pattern}`,
-        sql`${lookupValue("people", "full_name", own("owner_person_id"))} ILIKE ${pattern}`,
-        sql`${lookupValue("properties", "code", PROPERTY)} ILIKE ${pattern}`,
-        sql`${lookupValue("rentals", "code", RENTAL)} ILIKE ${pattern}`,
+        ...visibleMatches(privacy, [
+          [null, ilike(deals.code, pattern)],
+          ["deals.title", ilike(deals.title, pattern)],
+          [
+            "people.full_name",
+            sql`${lookupValue("people", "full_name", own("client_person_id"))} ILIKE ${pattern}`,
+          ],
+          [
+            "listings.owner_name",
+            sql`${lookupValue("people", "full_name", own("owner_person_id"))} ILIKE ${pattern}`,
+          ],
+          [
+            null,
+            sql`${lookupValue("properties", "code", PROPERTY)} ILIKE ${pattern}`,
+          ],
+          [
+            null,
+            sql`${lookupValue("rentals", "code", RENTAL)} ILIKE ${pattern}`,
+          ],
+        ]),
       )!,
     );
   }
@@ -194,8 +214,12 @@ function orderBy(key: DealSortKey, order: SortOrder): SQL[] {
   ];
 }
 
-export async function listDealsPage(query: DealPageQuery, userId?: number) {
-  const where = conditions(query, userId);
+export async function listDealsPage(
+  query: DealPageQuery,
+  userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = conditions(query, userId, privacy);
   const rows = await selectDeals()
     .where(where)
     .orderBy(...orderBy(query.sort_by, query.sort_order))
@@ -218,7 +242,11 @@ export async function listDealsPage(query: DealPageQuery, userId?: number) {
  * and agreed prices and expected commissions add up to (exact numeric sums;
  * IQD and USD are never added together).
  */
-export async function dealPipeline(filters: DealFilters, userId?: number) {
+export async function dealPipeline(
+  filters: DealFilters,
+  userId?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   const rows = await db
     .select({
       stage: deals.stage,
@@ -229,7 +257,7 @@ export async function dealPipeline(filters: DealFilters, userId?: number) {
       expected_commission_total: sql<string>`coalesce(sum(${deals.expectedCommission}), 0)::numeric(18,2)::text`,
     })
     .from(deals)
-    .where(conditions(filters, userId))
+    .where(conditions(filters, userId, privacy))
     .groupBy(deals.stage, deals.currency)
     .orderBy(deals.stage, deals.currency);
   return { stages: rows };

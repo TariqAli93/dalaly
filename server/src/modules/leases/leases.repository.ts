@@ -11,6 +11,8 @@ import {
 } from "../../infrastructure/database/schema.js";
 import { pageOffset } from "../../shared/utils/paging.js";
 import { containsPattern } from "../../shared/utils/search.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { visibleMatches } from "../privacy/privacy.search.js";
 import {
   installmentLeft,
   installmentState,
@@ -111,7 +113,10 @@ function selectLeases() {
     .leftJoin(creator, eq(leases.createdBy, creator.id));
 }
 
-function conditions(query: LeasePageQuery): SQL | undefined {
+function conditions(
+  query: LeasePageQuery,
+  privacy: RequestPrivacy,
+): SQL | undefined {
   const where: SQL[] = [];
   if (query.state) where.push(sql`${stateOf} = ${query.state}`);
   if (query.person_id)
@@ -126,11 +131,13 @@ function conditions(query: LeasePageQuery): SQL | undefined {
     const pattern = containsPattern(query.q);
     where.push(
       or(
-        ilike(leases.code, pattern),
-        ilike(landlord.fullName, pattern),
-        ilike(tenant.fullName, pattern),
-        ilike(rentals.code, pattern),
-        ilike(rentals.name, pattern),
+        ...visibleMatches(privacy, [
+          [null, ilike(leases.code, pattern)],
+          ["people.full_name", ilike(landlord.fullName, pattern)],
+          ["people.full_name", ilike(tenant.fullName, pattern)],
+          [null, ilike(rentals.code, pattern)],
+          ["listings.name", ilike(rentals.name, pattern)],
+        ]),
       )!,
     );
   }
@@ -144,8 +151,11 @@ const SORT_COLUMNS = {
   created_at: leases.createdAt,
 } as const;
 
-export async function listLeasesPage(query: LeasePageQuery) {
-  const where = conditions(query);
+export async function listLeasesPage(
+  query: LeasePageQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
+  const where = conditions(query, privacy);
   const order = query.sort_order === "asc" ? asc : desc;
   const items = await selectLeases()
     .where(where)

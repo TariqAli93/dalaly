@@ -1,3 +1,4 @@
+import { onPrivacyReset } from "./usePrivacy";
 import { ref, shallowRef } from "vue";
 import {
   fetchOperationsMatching,
@@ -34,6 +35,13 @@ const staleDays = ref<number>(30);
 
 let overviewController: AbortController | null = null;
 let matchingController: AbortController | null = null;
+
+onPrivacyReset(() => {
+  overviewController?.abort();
+  matchingController?.abort();
+  overview.value = null;
+  matching.value = null;
+});
 
 async function loadOverview() {
   overviewController?.abort();

@@ -16,6 +16,7 @@ import {
   type MatchKind,
 } from "../matching/matching.rules.js";
 import type { MatchingQuery, OverviewQuery } from "./dashboard.schema.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
 
 /**
  * The operational dashboard: what needs doing, from recorded data only.
@@ -424,19 +425,23 @@ export async function requestMatchSummaries(kind: MatchKind) {
 type Summary = Awaited<ReturnType<typeof requestMatchSummaries>>[number];
 
 /** Letters and digits of a search, and of a phone for digit-only matching. */
-function matchesSearch(summary: RequestSummary, q: string | undefined) {
+function matchesSearch(
+  summary: RequestSummary,
+  q: string | undefined,
+  privacy: RequestPrivacy,
+) {
   if (!q) return true;
   const tokens = q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const haystack = [
-    summary.person_name,
-    summary.person_code,
-    summary.code,
-    summary.person_phone,
-  ]
+  // A hidden name or phone is not searched: a match would confirm it.
+  const name = privacy.isHidden("people.full_name")
+    ? null
+    : summary.person_name;
+  const phone = privacy.isHidden("people.phones") ? null : summary.person_phone;
+  const haystack = [name, summary.person_code, summary.code, phone]
     .filter(Boolean)
     .join(" ")
     .toLocaleLowerCase();
-  const phoneDigits = (summary.person_phone ?? "").replace(/\D/g, "");
+  const phoneDigits = (phone ?? "").replace(/\D/g, "");
   return tokens.every((token) => {
     const digits = token.replace(/\D/g, "");
     return (
@@ -502,6 +507,7 @@ async function loadOffers(kind: MatchKind, ids: number[]) {
 export async function getOperationsMatching(
   access: OperationsAccess,
   query: MatchingQuery,
+  privacy: RequestPrivacy = NO_PRIVACY,
 ) {
   const kinds: MatchKind[] = access.requests
     ? [
@@ -526,7 +532,9 @@ export async function getOperationsMatching(
   };
 
   const all = [...byKind.values()].flat();
-  const searched = all.filter((item) => matchesSearch(item.summary, query.q));
+  const searched = all.filter((item) =>
+    matchesSearch(item.summary, query.q, privacy),
+  );
   const inKind = searched.filter(
     (item) => query.kind === "all" || item.summary.kind === query.kind,
   );

@@ -3,6 +3,7 @@ import { getSetupStatus } from "../../infrastructure/database/health.js";
 import { createFirstAdmin } from "../setup/setup.service.js";
 import { requireLocalSetup } from "../setup/setup.security.js";
 import { requirePermission } from "./auth.hooks.js";
+import { lock as lockPrivacy } from "../privacy/privacy.service.js";
 import {
   changePin,
   cleanupExpiredSessions,
@@ -70,6 +71,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   app.post("/logout", async (request) => {
     const header = request.headers.authorization ?? "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (request.user) lockPrivacy(request.user.sessionId, "logout");
     if (token) {
       await logout(token);
     }

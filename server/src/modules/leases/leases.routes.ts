@@ -34,7 +34,10 @@ export const leasesRoutes: FastifyPluginAsync = async (app) => {
     "/paged",
     { preHandler: requirePermission("leases.read") },
     async (request) =>
-      listLeasesPage(leasePageQuerySchema.parse(request.query)),
+      listLeasesPage(
+        leasePageQuerySchema.parse(request.query),
+        request.privacy,
+      ),
   );
 
   /** Installments past their day and not fully paid, oldest first. */

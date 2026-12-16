@@ -14,6 +14,7 @@ import { db } from "../../infrastructure/database/db.js";
 import { pool } from "../../infrastructure/database/pool.js";
 import type { Transaction } from "../../infrastructure/database/record-codes.js";
 import { ensureDefaultChart } from "../accounting/default-chart.js";
+import { invalidatePrivacyPolicy } from "../privacy/privacy.service.js";
 import { ensureDefaultExpenseCategories } from "../accounting/cash.service.js";
 import { resolveManagedFile } from "../documents/documents.storage.js";
 import { getSetting, setSetting } from "../settings/settings.repository.js";
@@ -1281,6 +1282,10 @@ async function restoreArchive(
       await ensureDefaultChart();
       await ensureDefaultExpenseCategories();
     }
+    // The settings came from the archive, which is restored as it is: an
+    // older one has no privacy policy, so the defaults apply until it is
+    // saved. Every unlock made under the replaced policy ends.
+    if (tablesToRestore.includes("app_settings")) invalidatePrivacyPolicy();
 
     let imagesRestored = 0;
     if (scope === "full" || scope === "images" || scope === "properties") {

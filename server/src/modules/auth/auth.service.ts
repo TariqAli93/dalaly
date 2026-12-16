@@ -31,6 +31,8 @@ export type AuthUser = Pick<
   permissions: AuthPermission[];
   /** رمز روابط الصور لهذه الجلسة (mediaTokenFor). */
   mediaToken: string;
+  /** The session this request belongs to (privacy unlocks are bound to it). */
+  sessionId: number;
 };
 
 export async function bootstrapDefaultAdmin() {
@@ -172,6 +174,7 @@ export async function resolveSession(token: string): Promise<AuthUser | null> {
   return buildAuthUser(
     session.user,
     mediaTokenFor(session.id, session.tokenHash),
+    session.id,
   );
 }
 
@@ -196,7 +199,7 @@ export async function resolveMediaToken(
   if (!session) return null;
   const expected = mediaTokenFor(session.id, session.tokenHash);
   if (!sameMediaToken(value, expected)) return null;
-  return buildAuthUser(session.user, expected);
+  return buildAuthUser(session.user, expected, session.id);
 }
 
 export async function cleanupExpiredSessions() {
@@ -223,6 +226,7 @@ export async function buildAuthPayload(
 async function buildAuthUser(
   user: Pick<User, "id" | "username" | "displayName" | "isActive">,
   mediaToken: string,
+  sessionId: number,
 ): Promise<AuthUser> {
   const { roles, permissions } = await getUserRolesAndPermissions(user.id);
   return {
@@ -233,5 +237,6 @@ async function buildAuthUser(
     roles,
     permissions,
     mediaToken,
+    sessionId,
   };
 }

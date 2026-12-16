@@ -33,7 +33,7 @@ function endpointFor(method: string, url: string, endpoints: RendererEndpoint[])
 }
 
 test("API responses match the renderer's types", async (t) => {
-  const ctx = await removalTestContext("contract");
+  const ctx = await removalTestContext("contract", { privacy: "default" });
   const endpoints = rendererEndpoints();
   /** Mismatches per renderer route, reported after every call is made. */
   const checked = new Map<string, { endpoint: RendererEndpoint; problems: Set<string> }>();
@@ -379,6 +379,8 @@ test("API responses match the renderer's types", async (t) => {
       const id = { property: propertyId, rental: rentalId, person: ctx.people[0].id };
       const urls = [
         "/api/auth/me",
+        "/api/privacy/status",
+        "/api/privacy/settings",
         "/api/setup/status",
         "/api/backup/history",
         "/api/office",

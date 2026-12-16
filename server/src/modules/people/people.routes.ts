@@ -26,7 +26,11 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
     "/",
     { preHandler: requirePermission("people.read") },
     async (request) =>
-      listPeople(personFiltersSchema.parse(request.query), request.user?.id),
+      listPeople(
+        personFiltersSchema.parse(request.query),
+        request.user?.id,
+        request.privacy,
+      ),
   );
   // صفحة واحدة مع العدد الكلي لجدول الأشخاص. القائمة الكاملة أعلاه باقية
   // لقوائم الاختيار (مالك العرض، عميل الطلب، تصفية المستمسكات).
@@ -37,19 +41,24 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
       listPeoplePage(
         personPageQuerySchema.parse(request.query),
         request.user?.id,
+        request.privacy,
       ),
   );
   // زبائن لهم أحد هذه الهواتف أو رقم الهوية نفسه، قبل الحفظ: تنبيه لا دمج.
+  // A hidden phone or ID is not compared: a match would confirm whose it is.
   app.get(
     "/duplicates",
     { preHandler: requirePermission("people.read") },
     async (request) => {
       const query = personDuplicatesQuerySchema.parse(request.query);
+      const hidden = (fieldId: string) => request.privacy!.isHidden(fieldId);
       return findDuplicatePeople({
-        phones: [query.phone, query.phone_secondary].filter(
-          (value): value is string => Boolean(value),
-        ),
-        national_id: query.national_id,
+        phones: hidden("people.phones")
+          ? []
+          : [query.phone, query.phone_secondary].filter(
+              (value): value is string => Boolean(value),
+            ),
+        national_id: hidden("people.identity") ? undefined : query.national_id,
         exclude_id: query.exclude_id,
       });
     },

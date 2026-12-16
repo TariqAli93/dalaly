@@ -8,6 +8,8 @@ import {
   type TemplateKey,
 } from "../../shared/contract-document/index.js";
 import { renderDocx } from "./agreements.docx.js";
+import { NO_PRIVACY, type RequestPrivacy } from "../privacy/privacy.hooks.js";
+import { maskPayload, maskPlanFor } from "../privacy/privacy.mask.js";
 import {
   getAgreementRow,
   getRevisionRow,
@@ -69,11 +71,23 @@ async function exportSource(id: number, revision?: number) {
   };
 }
 
-/** The contract as a Word file, base64 in JSON like the other file routes. */
-export async function agreementDocx(id: number, revision?: number) {
+/**
+ * The contract as a Word file, base64 in JSON like the other file routes.
+ * The file is built here, so the response hook cannot mask it: the values a
+ * locked request may not see are masked before rendering.
+ */
+export async function agreementDocx(
+  id: number,
+  revision?: number,
+  privacy: RequestPrivacy = NO_PRIVACY,
+) {
   const source = await exportSource(id, revision);
   const title = TEMPLATES[source.template].title;
-  const buffer = await renderDocx(source.document, source.ctx, {
+  const ctx = maskPayload(
+    source.ctx,
+    maskPlanFor(`/api/agreements/${id}`, privacy.hidden),
+  );
+  const buffer = await renderDocx(source.document, ctx, {
     title,
     number: source.row.code,
   });

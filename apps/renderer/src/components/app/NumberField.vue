@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useAttrs } from "vue";
 import { normalizeDigits } from "../../utils/digits";
+import { MASK, isMasked } from "../../utils/privacy";
 
 /**
  * حقل رقمي يعرض الأرقام بفواصل آلاف لاتينية (112,345,123) أثناء الكتابة،
@@ -21,10 +22,16 @@ function group(raw: string): string {
   return decPart !== undefined ? `${grouped}.${decPart}` : grouped;
 }
 
+const attrs = useAttrs();
+// A hidden amount is shown and saved back as the mask (the API keeps the
+// stored one); typing over it replaces it, and its rules wait until then.
+const masked = computed(() => isMasked(model.value));
+
 const display = computed(() => {
   if (model.value === null || model.value === undefined || model.value === "") {
     return "";
   }
+  if (masked.value) return MASK;
   let raw = String(model.value);
   if (!props.decimals) raw = raw.split(".")[0];
   return group(raw);
@@ -50,6 +57,8 @@ function onInput(value: string) {
 <template>
   <v-text-field
     v-bind="$attrs"
+    :rules="masked ? [] : (attrs.rules as never)"
+    :hint="masked ? 'مخفي. اكتب قيمة جديدة لاستبدالها.' : (attrs.hint as never)"
     :model-value="display"
     inputmode="decimal"
     @update:model-value="onInput"
